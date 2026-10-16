@@ -352,15 +352,17 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
                                        static_cast<std::size_t>(n_products)});
   double excitation =
     std::isnan(nuc.excitation_energy_) ? 0.0 : nuc.excitation_energy_;
-  if (q_available)
+  // Evaluated QM includes the target's excitation (CSEWG 2005/2006
+  // convention). Only the ground-state mass fallback needs that addition.
+  if (!evaluated_q && q_available)
     *q_available += excitation;
   // A breakup QI describes formation of the intermediate, not the final
   // two-daughter budget. Use QM for the complete reaction, or final-product
   // masses when QM is absent.
   if (breakup && !q_available)
     return;
-  // Elastic scattering leaves the target in the same state and releases no
-  // excitation, even when its ground-state mass budget includes that energy.
+  // Elastic scattering leaves the target in the same state, so its initial
+  // and final excitation energies cancel.
   double q = rx.mt_ == ELASTIC ? 0.0 : q_available.value_or(rx.q_reaction_);
   if (is_discrete_level(rx.mt_) && !breakup) {
     // QI includes the initial and final excitations. With evaluated QM,
@@ -376,8 +378,8 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
       if (mpi::master) {
         warning(fmt::format(
           "Recoil production is disabled for {} MT={} because its evaluated "
-          "Q value ({:.6g} MeV) exceeds the {} Q value plus "
-          "target excitation ({:.6g} MeV) by more than {:.3g} MeV.",
+          "Q value ({:.6g} MeV) exceeds the {} available "
+          "Q value ({:.6g} MeV) by more than {:.3g} MeV.",
           nuc.name_, rx.mt_, rx.q_reaction_ / 1.0e6,
           evaluated_q ? "evaluated mass-difference" : "mass-derived",
           *q_available / 1.0e6, tolerance / 1.0e6));
@@ -406,11 +408,11 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
                                   rx.breakup_flag_ <= 0 && no_photons);
   if (rx.mt_ >= 600 && rx.mt_ <= 849 && rx.mt_ % 50 == 49 &&
       !std::isnan(rx.q_mass_difference_)) {
-    // ENDF-102, File 3: QI - QM = ELIS - Ex. For a continuum
-    // component QI sets its threshold, hence the lowest residual excitation.
-    // Keep this state restriction separate from the ground-state energy
+    // Evaluated QM includes the target excitation, so Ex = QM - QI.
+    // For a continuum component QI sets its threshold, hence the lowest
+    // residual excitation. Keep this restriction separate from total energy
     // release.
-    double minimum = excitation + rx.q_mass_difference_ - rx.q_reaction_;
+    double minimum = rx.q_mass_difference_ - rx.q_reaction_;
     if (minimum < 0.0) {
       warning(
         fmt::format("Negative continuum residual excitation for {} MT={}; "

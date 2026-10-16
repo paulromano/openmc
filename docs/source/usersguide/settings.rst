@@ -918,11 +918,12 @@ Bound thermal scattering described by :math:`S(\alpha,\beta)` data or by
 NCrystal, fission fragments, and multi-group transport are outside the current
 recoil-production scope and do not create recoil secondary particles.
 
-For metastable targets, recoil energy calculations use the target excitation
-energy stored in the nuclear-data HDF5 file. If this value is absent, OpenMC
-assumes zero excitation. Calculations involving metastable targets therefore
-require a library containing this value to include their initial excitation
-in mass-derived reaction energy budgets.
+For metastable targets, evaluated reaction Q values already include the target
+excitation and are used directly. When the evaluated mass-difference Q is
+unavailable, OpenMC calculates it from ground-state masses and adds the target
+excitation stored in the nuclear-data HDF5 file. The surrogate shape scale
+also uses this excitation. If the excitation attribute is absent, OpenMC
+assumes zero excitation in those mass-based calculations.
 
 The HDF5 reaction data also specify whether an excited residual breaks up into
 nuclear particles. OpenMC supports discrete and continuum neutron inelastic

@@ -125,13 +125,14 @@ particles. Mass-energy balance gives
 .. math::
     :label: recoil-qm
 
-    Q_M =
+    Q_M^{(0)} =
     \left(M_T + m_n - M_R - \sum_i m_i\right)c^2 .
 
-OpenMC uses the evaluated ground-state Q value when available. Otherwise,
-it calculates :eq:`recoil-qm` using tabulated target and residual masses
-based on AME2020 [AME2020]_. Bare nuclear masses are used consistently in
-this fallback calculation and in the momentum and kinetic-energy formulas.
+The superscript :math:`(0)` distinguishes this ground-state mass difference
+from an evaluated Q value that includes target excitation. OpenMC calculates
+:eq:`recoil-qm` using tabulated masses based on AME2020 [AME2020]_ when an
+evaluated mass-difference Q is unavailable. Bare nuclear masses are used
+consistently in this fallback and in the momentum and kinetic-energy formulas.
 
 A metastable target occupies an excited nuclear state. Its excitation energy
 :math:`E_T^*` is the energy above the target's ground state and contributes
@@ -140,7 +141,7 @@ states, the energy release is therefore
 
 .. math::
 
-    Q_{\mathrm{available}} = Q_M + E_T^* .
+    Q_{\mathrm{available}} = Q_M^{(0)} + E_T^* .
 
 For a reaction that leaves the residual in a specified excited level, some of
 this energy remains in the residual. Denoting that level's excitation above
@@ -148,7 +149,7 @@ the residual ground state by :math:`E_R^*`, energy conservation gives
 
 .. math::
 
-    Q_{\mathrm{level}} = Q_M + E_T^* - E_R^* .
+    Q_{\mathrm{level}} = Q_M^{(0)} + E_T^* - E_R^* .
 
 Thus, a metastable target does not necessarily release its excitation energy
 in a reaction. For example, elastic scattering leaves the target in the same
@@ -156,23 +157,29 @@ nuclear state, so the initial and final excitation energies cancel and the
 Q value is zero.
 
 ENDF File 3 distinguishes the mass-difference value ``QM`` from the reaction
-value ``QI`` [ENDF102]_. For a lumped channel (reactions that represent the sum
+value ``QI`` [ENDF102]_. OpenMC interprets ``QM`` as including the actual
+target state's excitation, following the isomer convention described by
+Brown et al. [Fete2006]_ and the reported CSEWG consensus [Brown2006]_. Thus,
+``QM`` supplies :math:`Q_{\mathrm{available}}` directly. Target excitation
+is added only to the ground-state mass fallback :math:`Q_M^{(0)}`.
+
+For a lumped channel (reactions that represent the sum
 over all final states, e.g., MT=103), ``QI`` and ``QM`` generally agree. For a
 continuum member of a split representation (e.g., MT=649), ``QI`` is an
-effective threshold value and can be several MeV below the ground-state energy
+effective threshold value and can be several MeV below the total energy
 release. OpenMC reads ``QM`` from the HDF5 ``q_mass_difference`` attribute
-and uses it as :math:`Q_M` whenever present, including a value of zero.
+and uses it as :math:`Q_{\mathrm{available}}` whenever present, including zero.
 It calculates the mass-derived fallback only when that attribute is absent.
 Continuum, lumped, capture, and multiparticle channels use
-:math:`Q_{\mathrm{available}}=Q_M+E_T^*`.
+:math:`Q_{\mathrm{available}}`.
 
 Discrete neutron and charged-particle levels use ``QI``, which already
 includes the initial and final excitation energies. Combining its definition
-with the evaluated ground-state Q gives
+with the evaluated mass-difference Q gives
 
 .. math::
 
-    E_R^* = E_T^* + Q_M^{\mathrm{ENDF}} - Q_I .
+    E_R^* = Q_M^{\mathrm{ENDF}} - Q_I .
 
 Here :math:`Q_M^{\mathrm{ENDF}}` is ``QM`` and :math:`Q_I` is ``QI``.
 Using ``QI`` preserves the
@@ -181,7 +188,7 @@ excitation must not be added to ``QI`` again. During initialization, a
 negative inferred residual excitation disables recoil production for that
 reaction and produces a warning. A negative value within 1 eV of zero is
 treated as rounding of the independently specified Q values; in that case,
-the event Q is capped at ``QM`` plus target excitation.
+the event Q is capped at ``QM``.
 
 For legacy files without ``QM``, a discrete level's ``QI`` is capped at
 the mass-derived budget plus target excitation. An excess greater than
@@ -193,13 +200,13 @@ rules changes the evaluated cross sections or sampled neutron kinematics.
 
 For split continuum charged-particle channels (MT=649, 699, 749, 799, and
 849), the threshold also identifies the lowest residual excitation included
-in that component. The ENDF relation between ``QI``, ``QM``, and nuclear
-excitation [ENDF102]_ gives
+in that component. Subtracting the threshold energy release from
+:math:`Q_{\mathrm{available}}` gives
 
 .. math::
     :label: recoil-continuum-excitation
 
-    E_{R,\min}^* = E_T^* + Q_M^{\mathrm{ENDF}} - Q_I .
+    E_{R,\min}^* = Q_M^{\mathrm{ENDF}} - Q_I .
 
 Here :math:`Q_M^{\mathrm{ENDF}}` is the evaluated ``QM`` and :math:`Q_I` is
 the evaluated ``QI``. OpenMC keeps this minimum excitation in the residual
@@ -209,8 +216,10 @@ minimum excitation defaults to zero. A negative inferred value produces an
 initialization warning and also uses zero.
 
 OpenMC obtains :math:`E_T^*` from the target's HDF5 ``excitation_energy``
-attribute. Files without that attribute use :math:`E_T^*=0`, so their
-ground-state energy budgets omit any target excitation. The kinematic model
+attribute for the mass-derived fallback and the surrogate shape scale.
+Files without that attribute use :math:`E_T^*=0` in those calculations.
+Evaluated ``QM`` and ``QI`` already account for the target state and are
+used directly even when the excitation attribute is absent. The kinematic model
 uses ground-state masses for momentum and kinetic-energy calculations and
 accounts for excitation through the energy balance.
 
@@ -1065,6 +1074,14 @@ References
    ENDF/B-VI, ENDF/B-VII and ENDF/B-VIII*, CSEWG Document ENDF-102,
    BNL-203218-2018-INRE (2018).
    `<https://www.nndc.bnl.gov/endfdocs/ENDF-102-2018.pdf>`_
+
+.. [Fete2006] D. Brown, G. Hedstrom, and T. Hill, *User's Guide to fete:
+   From ENDF To ENDL*, UCRL-SM-218496 (2006), Section III.F.1.
+   `<https://nuclear.llnl.gov/CNP/fete/userguide.pdf>`_
+
+.. [Brown2006] D. A. Brown, "Q Values in ENDF," UCRL-PRES-225821,
+   CSEWG meeting (2006), slide 5.
+   `<https://www.nndc.bnl.gov/meetings/csewgusndp2006/Tuesday/CSEWG/dbrown_Q_Value_Wording.pdf>`_
 
 .. [Gamow1928] G. Gamow, "Zur Quantentheorie des Atomkernes,"
    *Zeitschrift für Physik* **51**, 204-212 (1928).

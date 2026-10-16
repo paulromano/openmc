@@ -155,7 +155,7 @@ def test_continuum_charged_excitation_limit(run_in_tmpdir, excitation, minimum):
             if 'q_mass_difference' in attrs:
                 del attrs['q_mass_difference']
         else:
-            attrs['q_mass_difference'] = qi
+            attrs['q_mass_difference'] = qi + excitation
             attrs['q_reaction'] = qi + excitation - minimum
     library = openmc.data.DataLibrary()
     library.register_file(path)
@@ -195,8 +195,8 @@ def test_discrete_charged_level_budget(
     residual = openmc.data.atomic_mass('Mn56') - 25 * electron
     target = openmc.data.atomic_mass('Fe56') - 26 * electron
     ground_q = (target + neutron - residual - proton) * amu
-    qm = 0. if offset is None else ground_q + offset
-    qi = qm + excitation - level
+    qm = 0. if offset is None else ground_q + offset + excitation
+    qi = qm - level
     source = openmc.data.DataLibrary.from_xml().get_by_material('Fe56')['path']
     path = Path('Fe56.h5').resolve()
     shutil.copy2(source, path)
@@ -216,7 +216,7 @@ def test_discrete_charged_level_budget(
     library.register_file(path)
     library.export_to_xml('cross_sections.xml')
     rejected = level < -1. if metadata else offset - level > 250000.
-    q = (qm + excitation - max(0., level) if metadata else
+    q = (qm - max(0., level) if metadata else
          min(qi, ground_q + excitation))
     energy = 14.e6
     total_mass = proton + residual
@@ -234,6 +234,42 @@ def test_discrete_charged_level_budget(
     below, inside, above = _run(model, run_in_tmpdir).ravel()
     assert below == above == 0
     assert inside == 0 if rejected else inside > 0
+
+
+@pytest.mark.parametrize('nuclide,mt,residual,evaluated_q', [
+    ('Fe56', 102, 'Fe57', True), ('Fe56', 16, 'Fe55', True),
+    ('Fe56', 91, 'Fe56', True), ('Li7', 52, 'He4', True),
+    ('Fe56', 102, 'Fe57', False), ('Li7', 52, 'He4', False)])
+def test_target_excitation_added_only_to_mass_fallback(
+        run_in_tmpdir, nuclide, mt, residual, evaluated_q):
+    """A fixed evaluated QM already supplies the full initial-state budget."""
+    source = openmc.data.DataLibrary.from_xml().get_by_material(nuclide)['path']
+    path = Path(f'{nuclide}.h5').resolve()
+    shutil.copy2(source, path)
+    library = openmc.data.DataLibrary()
+    library.register_file(path)
+    library.export_to_xml('cross_sections.xml')
+    results = []
+    for excitation in (0., 2.e6):
+        with h5py.File(path, 'r+') as handle:
+            handle[nuclide].attrs['excitation_energy'] = excitation
+            attrs = handle[f'{nuclide}/reactions/reaction_{mt:03}'].attrs
+            if evaluated_q:
+                attrs['q_mass_difference'] = 0.
+            elif 'q_mass_difference' in attrs:
+                del attrs['q_mass_difference']
+            if nuclide == 'Li7':
+                attrs['breakup_flag'] = 33
+        energy = 1.e6 if mt == 102 else 14.e6
+        model = _one_collision_model(
+            nuclide, energy, [residual], np.geomspace(1., 30.e6, 301), mts=[mt])
+        model.materials.cross_sections = Path('cross_sections.xml').resolve()
+        results.append(_run(model, run_in_tmpdir))
+    assert results[0].sum() > 0 and results[1].sum() > 0
+    if evaluated_q:
+        np.testing.assert_array_equal(*results)
+    else:
+        assert not np.array_equal(*results)
 
 
 @pytest.mark.parametrize('nuclide,mt,residual', [
