@@ -441,22 +441,29 @@ attribute or LR=0 uses the intact-residual treatment. LR=31 specifies photon
 emission only and uses the same treatment, with de-excitation photon momentum
 neglected as described above.
 
-OpenMC supports one particle-breakup mode: an excited :math:`{}^{7}\mathrm{Li}`
-residual that splits into a triton and an alpha particle (LR=33). This model
-applies to discrete neutron inelastic reactions whose processed product list
-contains a single neutron and no other products. OpenMC retains that neutron's
+OpenMC supports residual breakup into one light ion and a daughter nucleus:
+alpha emission (LR=22), proton emission (LR=28), deuteron emission (LR=32),
+triton emission (LR=33), and helion emission (LR=34). For example,
+:math:`{}^{7}\mathrm{Li}` splits into a triton and an alpha particle for LR=33.
+This model applies to discrete and continuum neutron inelastic reactions
+(MT=51--91) whose processed product list
+contains a single neutron product with unit yield and no other products.
+OpenMC retains that neutron's
 sampled energy and direction and reconstructs the two ions from the remaining
 energy and momentum. Channels whose processed data also contain photons or
-other products are outside the scope of this model.
+other products are outside the scope of this model. The two daughters are
+assumed to be in their ground states; LR identifies the emitted particle but
+does not specify the daughter's excitation or the correlated breakup directions.
 
 Let :math:`E_{n,\mathrm{out}}` be the outgoing neutron's kinetic energy and
 :math:`\mathbf P=\mathbf p_{n,\mathrm{in}}-\mathbf p_{n,\mathrm{out}}`
 the total momentum of the ion pair. The Q value for the complete reaction
 uses evaluated ``QM`` when available, otherwise the masses of the final
-neutron, triton, and alpha particle. If both are unavailable, recoil production
+neutron and two daughters. If both are unavailable, recoil production
 is disabled for this channel: ``QI`` describes formation of the intermediate
 and cannot supply the complete breakup budget. Denote the
-ion masses by :math:`m_t` and :math:`m_\alpha`. The pair has laboratory
+ion masses by :math:`m_b` for the emitted light ion and :math:`m_d` for the
+remaining daughter. The pair has laboratory
 kinetic energy :math:`E_{\mathrm{in}}+Q_{\mathrm{available}}-E_{n,\mathrm{out}}`.
 Subtracting its center-of-mass translational energy gives the energy available
 for relative motion, as in :eq:`recoil-running-budget`:
@@ -464,7 +471,7 @@ for relative motion, as in :eq:`recoil-running-budget`:
 .. math::
 
     U = E_{\mathrm{in}} + Q_{\mathrm{available}} - E_{n,\mathrm{out}}
-        - \frac{|\mathbf P|^2}{2(m_t + m_\alpha)} .
+        - \frac{|\mathbf P|^2}{2(m_b + m_d)} .
 
 If :math:`U<0`, OpenMC creates neither ion and continues transporting the
 sampled neutron. Otherwise, the ions share :math:`U` in the pair's rest frame.
@@ -473,23 +480,25 @@ Their equal and opposite momenta give the energy division derived in
 
 .. math::
 
-    E_t^{\mathrm{cm}} = U\frac{m_\alpha}{m_t+m_\alpha},
+    E_b^{\mathrm{cm}} = U\frac{m_d}{m_b+m_d},
     \qquad
-    E_\alpha^{\mathrm{cm}} = U\frac{m_t}{m_t+m_\alpha} .
+    E_d^{\mathrm{cm}} = U\frac{m_b}{m_b+m_d} .
 
-OpenMC samples the triton direction isotropically in that frame; the alpha
+OpenMC samples the emitted ion's direction isotropically in that frame; the daughter
 travels in the opposite direction. It then transforms both momenta to the
 laboratory frame using the pair velocity
-:math:`\mathbf V=\mathbf P/(m_t+m_\alpha)`: the triton gains momentum
-:math:`m_t\mathbf V` and the alpha gains :math:`m_\alpha\mathbf V`.
+:math:`\mathbf V=\mathbf P/(m_b+m_d)`: the emitted ion gains momentum
+:math:`m_b\mathbf V` and the daughter gains :math:`m_d\mathbf V`.
 The resulting energies and momenta satisfy the nonrelativistic conservation
 equations. The assumed isotropic direction is approximate because the
 processed data do not describe the correlated ion directions.
 
 This reconstruction requires ``light_ion_model='statistical'``. OpenMC
-classifies the triton as an emitted ion and the alpha as the final residual.
-Setting ``emitted_ions=False`` omits the triton secondary particle while
-preserving the reconstructed alpha. For other explicitly identified
+classifies the light ion specified by LR as an emitted ion and the remaining
+daughter as the final residual. Setting ``emitted_ions=False`` omits the
+emitted-ion secondary particle while preserving the reconstructed daughter.
+The breakup uses two-body kinematics without the light-ion energy surrogate.
+For other explicitly identified
 particle-breakup modes, OpenMC issues an initialization warning and creates
 no recoil secondary particles for the reaction. Neutron transport continues
 with the evaluated outgoing-neutron distribution.
@@ -1019,7 +1028,7 @@ Limitations
 - MT=5 and any other reaction whose exclusive exit channel is unsupported
   create no recoil secondary particle. These reactions may
   contain appreciable charged-particle production in some evaluations.
-- Particle-breakup modes other than the supported lithium-7 triton--alpha
+- Particle-breakup modes outside the supported two-body residual-decay
   model produce no recoil secondary particles. Files without target excitation
   or residual-breakup metadata use zero excitation or an intact residual,
   respectively.

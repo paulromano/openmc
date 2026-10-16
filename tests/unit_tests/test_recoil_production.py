@@ -43,6 +43,51 @@ def test_residual_breakup_metadata(run_in_tmpdir, lr, ion_model, emitted):
         assert triton == alpha == lithium == 0
 
 
+@pytest.mark.parametrize('lr,ion,residual', [
+    (22, 'He4', 'Cr52'), (28, 'H1', 'Mn55'), (32, 'H2', 'Mn54'),
+    (33, 'H3', 'Mn53'), (34, 'He3', 'Cr53')])
+@pytest.mark.parametrize('mt', [51, 91])
+def test_two_body_residual_breakup(run_in_tmpdir, lr, ion, residual, mt):
+    """Each single-ion LR mode produces its two daughters on a non-Li target."""
+    source = openmc.data.DataLibrary.from_xml().get_by_material('Fe56')['path']
+    path = Path('Fe56.h5').resolve()
+    shutil.copy2(source, path)
+    with h5py.File(path, 'r+') as handle:
+        reaction = handle[f'Fe56/reactions/reaction_{mt:03}']
+        reaction.attrs['breakup_flag'] = lr
+        # Synthetic zero-Q breakup isolates LR classification and sampling
+        # from mass-table thresholds. Retain the original neutron law.
+        reaction.attrs['q_mass_difference'] = 0.
+        for key in list(reaction):
+            if key.startswith('product_') and key != 'product_0':
+                del reaction[key]
+    library = openmc.data.DataLibrary()
+    library.register_file(path)
+    library.export_to_xml('cross_sections.xml')
+    bins = np.linspace(0., 14.e6, 2801)
+    model = _one_collision_model(
+        'Fe56', 14.e6, [ion, residual, 'Fe56'], bins, mts=[mt])
+    model.materials.cross_sections = Path('cross_sections.xml').resolve()
+    neutron = openmc.Tally(name='outgoing neutron')
+    neutron.filters = [openmc.ReactionFilter([mt]), openmc.EnergyoutFilter(bins)]
+    neutron.scores = ['scatter']
+    model.tallies.append(neutron)
+    with openmc.StatePoint(model.run(output=False)) as sp:
+        result = sp.get_tally(name='recoil').mean.reshape(3, -1)
+        outgoing = sp.get_tally(name='outgoing neutron').mean.ravel()
+    totals = result.sum(axis=1)
+    assert totals[0] > 0
+    assert totals[0] == pytest.approx(totals[1], rel=1.e-12)
+    assert totals[0] == pytest.approx(outgoing.sum())
+    assert np.all(result[2] == 0)
+    # QM=0: the neutron and both daughters exhaust the incident energy.
+    # The tolerance allows half a histogram bin for each of the three means.
+    mid = (bins[1:] + bins[:-1]) / 2
+    energy = (result[:2] @ mid / totals[:2]).sum()
+    energy += outgoing @ mid / outgoing.sum()
+    assert energy == pytest.approx(14.e6, abs=1.5 * (bins[1] - bins[0]))
+
+
 @pytest.mark.parametrize('group,key,value', [
     ('Li7', 'excitation_energy', -1.),
     ('Li7', 'excitation_energy', float('nan')),

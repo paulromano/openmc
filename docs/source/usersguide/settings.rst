@@ -925,8 +925,11 @@ require a library containing this value to include their initial excitation
 in mass-derived reaction energy budgets.
 
 The HDF5 reaction data also specify whether an excited residual breaks up into
-nuclear particles. OpenMC supports discrete inelastic scattering on lithium-7
-followed by breakup into a triton and an alpha particle. Other specified
+nuclear particles. OpenMC supports discrete and continuum neutron inelastic
+scattering followed by two-body residual breakup with alpha, proton, deuteron,
+triton, or helion emission (LR=22, 28, 32, 33, or 34). This treatment requires
+a single processed neutron product and assumes ground-state daughters with
+isotropic breakup directions in their rest frame. Other specified
 particle-breakup modes produce an initialization warning and no recoil
 secondary particles. If the breakup information is absent, OpenMC treats the
 residual as intact. See :ref:`methods_recoil` for the energy accounting and

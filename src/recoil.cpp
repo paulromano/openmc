@@ -294,15 +294,32 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
     return;
 
   // LR describes decay of the initial residual, not a replacement MT.
-  // Only Li7 -> t + alpha is modeled here; its processed first neutron is
-  // retained and the residual decay is isotropic in its rest frame.
+  // ENDF-102, Table 9: these LR values specify one additional light ion.
+  // Retain the processed neutron and decay the residual into two nuclei.
   bool breakup = rx.breakup_flag_ > 0 && rx.breakup_flag_ != 31;
   if (breakup) {
-    bool lithium = nuc.Z_ == 3 && nuc.A_ == 7 && rx.breakup_flag_ == 33 &&
-                   rx.mt_ >= N_N1 && rx.mt_ < N_NC &&
-                   rx.products_.size() == 1 &&
-                   rx.products_[0].particle_.is_neutron();
-    if (!lithium) {
+    bool single_ion = true;
+    switch (rx.breakup_flag_) {
+    case 22:
+      emitted->alpha = 1;
+      break;
+    case 28:
+      emitted->proton = 1;
+      break;
+    case 32:
+      emitted->deuteron = 1;
+      break;
+    case 33:
+      emitted->triton = 1;
+      break;
+    case 34:
+      emitted->he3 = 1;
+      break;
+    default:
+      single_ion = false;
+    }
+    if (!single_ion || rx.mt_ < N_N1 || rx.mt_ > N_NC ||
+        rx.products_.size() != 1 || !rx.products_[0].particle_.is_neutron()) {
       if (mpi::master) {
         warning(fmt::format("Recoil production is disabled for {} MT={} "
                             "because residual breakup LR={} is unsupported.",
@@ -310,7 +327,6 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
       }
       return;
     }
-    emitted->triton = 1;
   }
 
   NuclearNumbers products[16];
@@ -324,6 +340,10 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
     residual -= products[i];
   if (!residual.is_valid())
     return;
+  // Both daughter masses enter the breakup boost even when evaluated QM
+  // supplies the energy release independently of the mass table.
+  if (breakup && nuclear_mass_ev(residual) <= 0.0)
+    return;
 
   bool evaluated_q = !std::isnan(rx.q_mass_difference_);
   auto q_available = evaluated_q ? rx.q_mass_difference_
@@ -335,7 +355,7 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
   if (q_available)
     *q_available += excitation;
   // A breakup QI describes formation of the intermediate, not the final
-  // triton/alpha budget. Use QM for the complete reaction, or final-product
+  // two-daughter budget. Use QM for the complete reaction, or final-product
   // masses when QM is absent.
   if (breakup && !q_available)
     return;
@@ -910,36 +930,37 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
   const auto& emitted = rx.recoil_.emitted;
   double q = rx.recoil_.q_value;
   ParticleType recoil = rx.recoil_.residual;
+  ChargedProducts ions {emitted};
 
   if (rx.recoil_.two_body_breakup) {
     // The neutron is already committed to transport. Divide the energy left
-    // after its emission between t and alpha, including the translation of
+    // after its emission between the daughters, including the translation of
     // their additive final mass. This preserves the Galilean energy contract.
     if (yield != 1.0 ||
         settings::recoil.light_ion_model != RecoilLightIonModel::statistical)
       return;
-    double m_t = nuclear_mass_ev({1, 3});
-    double m_a = nuclear_mass_ev({2, 4});
+    NuclearNumbers ion = ions.za[0];
+    double m_b = nuclear_mass_ev(ion);
+    double m_d =
+      nuclear_mass_ev({recoil.atomic_number(), recoil.mass_number()});
     Direction momentum =
       neutron_momentum(E_in, u_in) - neutron_momentum(E_out, u_out);
     EmissionState state;
     state.momentum = momentum;
-    state.mass = m_t + m_a;
+    state.mass = m_b + m_d;
     state.energy_emitted = E_out;
     if (!update_internal_energy(state, E_in + q))
       return;
-    double energy_cm = two_body_endpoint(state.energy_available, m_t, m_a);
+    double energy_cm = two_body_endpoint(state.energy_available, m_b, m_d);
     double mu = 2.0 * prn(p.current_seed()) - 1.0;
     Direction direction = rotate_angle(u_in, mu, nullptr, p.current_seed());
-    Direction p_t = m_t / state.mass * momentum +
-                    momentum_from_energy(m_t, energy_cm, direction);
+    Direction p_b = m_b / state.mass * momentum +
+                    momentum_from_energy(m_b, energy_cm, direction);
     if (settings::recoil.emitted_ions)
-      bank_recoil(p, wgt, p_t, m_t, ParticleType(1, 3));
-    bank_recoil(p, wgt, momentum - p_t, m_a, recoil);
+      bank_recoil(p, wgt, p_b, m_b, ion_type(ion));
+    bank_recoil(p, wgt, momentum - p_b, m_d, recoil);
     return;
   }
-
-  ChargedProducts ions {emitted};
 
   // Additional neutrons of a multiplicity > 1 channel. OpenMC transports only
   // one sampled neutron, so the others are sampled independently from the same
