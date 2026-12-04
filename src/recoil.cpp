@@ -576,12 +576,12 @@ double light_ion_log_pdf(double E, double E_max, NuclearNumbers emitted,
       par.g * 2.0 * PI *
       (pref / std::sqrt(E) - pref / std::sqrt(std::max(barrier, 1.0)));
 
-    // log T_C = -log(1 + e^arg) = -softplus(arg). The stable form does not
-    // evaluate e^arg for a large positive argument. The exponent diverges as
-    // E -> 0 and must not be clamped: an artificial floor would flatten the
-    // sub-barrier spectrum. Log space preserves relative probabilities even
-    // when the density underflows.
-    log_p -= softplus(arg);
+    // log T_C = -log(1 + e^arg), written as max(arg, 0) + log(1 + e^-|arg|)
+    // so that e^arg is never evaluated for a large positive argument. The
+    // exponent diverges as E -> 0 and must not be clamped: an artificial floor
+    // would flatten the sub-barrier spectrum. Log space preserves relative
+    // probabilities even when the density underflows.
+    log_p -= std::max(arg, 0.0) + std::log1p(std::exp(-std::abs(arg)));
   }
   return log_p;
 }

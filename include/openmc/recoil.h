@@ -287,8 +287,7 @@ double sample_kalbach_mu(double slope, double r, uint64_t* seed);
 //!
 //! which is evaluated as
 //!
-//! \f[ \ln P(E) = \ln E - \operatorname{softplus}
-//!     \big(2\pi g[\eta(E)-\eta(V_C)]\big)
+//! \f[ \ln P(E) = \ln E - \ln\!\left(1 + e^{2\pi g[\eta(E)-\eta(V_C)]}\right)
 //!     + \nu \ln\!\left(1 - E/E_\text{max}\right). \f]
 //!
 //! with the Sommerfeld parameter and Coulomb barrier
@@ -313,10 +312,10 @@ double sample_kalbach_mu(double slope, double r, uint64_t* seed);
 //! derived from an optical model; see the recoil section of the user
 //! documentation.
 //!
-//! \note The transmission is evaluated as \f$-\operatorname{softplus}\f$ of
-//!       the exponent, without an artificial bound. This preserves relative
-//!       probabilities far below the barrier even when the direct density
-//!       underflows.
+//! \note The logarithm of the transmission is evaluated in an overflow-safe
+//!       form, without an artificial bound on the exponent. This preserves
+//!       relative probabilities far below the barrier even when the direct
+//!       density underflows.
 //!
 //! The logarithmic form is used because the sub-barrier spectrum spans
 //! hundreds of decades. It returns \f$-\infty\f$ outside
