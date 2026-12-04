@@ -145,6 +145,11 @@ private:
 //! Base mesh class
 //==============================================================================
 
+struct MeshCrossing {
+  double distance {INFTY}; //!< Distance to the crossing in [cm]
+  int next_bin {C_NONE};   //!< Bin entered after the crossing
+};
+
 class Mesh {
 public:
   // Constructors and destructor
@@ -155,8 +160,7 @@ public:
 
   // Factory method for creating meshes from either an XML node or HDF5 group
   template<typename T>
-  static const std::unique_ptr<Mesh>& create(
-    T dataset, const std::string& mesh_type, const std::string& mesh_library);
+  static const std::unique_ptr<Mesh>& create(T dataset);
 
   // Methods
   //! Perform any preparation needed to support point location within the mesh
@@ -190,6 +194,23 @@ public:
   //! \param[out] bins Surface bins that were crossed
   virtual void surface_bins_crossed(
     Position r0, Position r1, const Direction& u, vector<int>& bins) const = 0;
+
+  //! Find the next crossing of a mesh boundary.
+  //
+  //! If the initial position is outside the mesh, the distance will be from the
+  //! initial position to the external boundary of the mesh if hit. If the mesh
+  //! is never reached, the distance is INFTY and the next bin is C_NONE.
+  //
+  //! The position is also evaluated in the direction of travel. If its
+  //! inside/outside status does not agree with current_bin, a zero-distance
+  //! crossing is returned to reconcile the current bin.
+  //
+  //! \param[in] current_bin Current mesh bin, or C_NONE if outside
+  //! \param[in] r Position of the particle
+  //! \param[in] u Direction of the particle
+  //! \return Distance to the crossing and the next bin number
+  virtual MeshCrossing next_mesh_crossing(
+    int current_bin, Position r, Direction u) const = 0;
 
   //! Get bin at a given position in space
   //
@@ -345,6 +366,9 @@ public:
   void surface_bins_crossed(Position r0, Position r1, const Direction& u,
     vector<int>& bins) const override;
 
+  MeshCrossing next_mesh_crossing(
+    int current_bin, Position r, Direction u) const override;
+
   //! Determine which cell or surface bins were crossed by a particle
   //
   //! \param[in] r0 Previous position of the particle
@@ -467,8 +491,6 @@ public:
 
   // Data members
   std::array<int, 3> shape_; //!< Number of mesh elements in each dimension
-
-protected:
 };
 
 class PeriodicStructuredMesh : public StructuredMesh {
@@ -739,15 +761,21 @@ private:
 class UnstructuredMesh : public Mesh {
 
 public:
+  template<typename T>
+  static std::unique_ptr<UnstructuredMesh> create(T dataset);
+
   // Constructors
   UnstructuredMesh() { n_dimension_ = 3; };
   UnstructuredMesh(pugi::xml_node node);
   UnstructuredMesh(hid_t group);
 
+  MeshCrossing next_mesh_crossing(
+    int current_bin, Position r, Direction u) const override;
+
   static const std::string mesh_type;
-  virtual std::string get_mesh_type() const override;
 
   // Overridden Methods
+  virtual std::string get_mesh_type() const override;
 
   void surface_bins_crossed(Position r0, Position r1, const Direction& u,
     vector<int>& bins) const override;
@@ -755,6 +783,8 @@ public:
   void to_hdf5_inner(hid_t group) const override;
 
   std::string bin_label(int bin) const override;
+
+  const std::string& interface() const { return interface_; }
 
   // Methods
 
@@ -800,6 +830,9 @@ public:
   //! Get the library used for this unstructured mesh
   virtual std::string library() const = 0;
 
+  //! Get the mesh filename
+  virtual const std::string& filename() const { return filename_; }
+
   // Data members
   bool output_ {
     true}; //!< Write tallies onto the unstructured mesh at the end of a run
@@ -826,12 +859,43 @@ protected:
   //! \param[in] coords Coordinates of the tetrahedron
   //! \param[in] seed Random number generation seed
   //! \return Sampled position within the tetrahedron
-  Position sample_tet(std::array<Position, 4> coords, uint64_t* seed) const;
+  template<typename V>
+  Position sample_tet(span<V> coords, uint64_t* seed) const
+  {
+    // Uniform distribution
+    double s = prn(seed);
+    double t = prn(seed);
+    double u = prn(seed);
+
+    // From PyNE implementation of moab tet sampling C. Rocchini & P. Cignoni
+    // (2000) Generating Random Points in a Tetrahedron, Journal of Graphics
+    // Tools, 5:4, 9-12, DOI: 10.1080/10867651.2000.10487528
+    if (s + t > 1) {
+      s = 1.0 - s;
+      t = 1.0 - t;
+    }
+    if (s + t + u > 1) {
+      if (t + u > 1) {
+        double old_t = t;
+        t = 1.0 - u;
+        u = 1.0 - s - old_t;
+      } else if (t + u <= 1) {
+        double old_s = s;
+        s = 1.0 - t - u;
+        u = old_s + t + u - 1;
+      }
+    }
+    V result = s * (coords[1] - coords[0]) + t * (coords[2] - coords[0]) +
+               u * (coords[3] - coords[0]) + coords[0];
+    return {result[0], result[1], result[2]};
+  }
 
   // Data members
   double length_multiplier_ {
     -1.0};              //!< Multiplicative factor applied to mesh coordinates
   std::string options_; //!< Options for search data structures
+  std::string interface_ {
+    "native"}; //!< Name of the interface used for the mesh
 
   //! Determine lower-left and upper-right bounds of mesh
   void determine_bounds();

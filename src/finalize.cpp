@@ -33,6 +33,10 @@
 
 #include "openmc/tensor.h"
 
+#ifdef OPENMC_XDG_ENABLED
+#include "xdg/config.h"
+#endif
+
 namespace openmc {
 
 void free_memory()
@@ -57,9 +61,9 @@ void free_memory()
   if (mpi::master) {
     free_memory_cmfd();
   }
-  if (settings::event_based) {
-    free_event_queues();
-  }
+  // Settings are reset before this function is called. Always clear event
+  // particles so that model-dependent caches are recreated on the next run.
+  free_event_queues();
 }
 
 } // namespace openmc
@@ -149,6 +153,7 @@ int openmc_finalize()
   settings::survival_biasing = false;
   settings::survival_normalization = false;
   settings::temperature_default = 293.6;
+  settings::temperature_field_on = false;
   settings::temperature_method = TemperatureMethod::NEAREST;
   settings::temperature_multipole = false;
   settings::temperature_range = {0.0, 0.0};
@@ -183,6 +188,8 @@ int openmc_finalize()
   simulation::entropy_mesh = nullptr;
   simulation::ufs_mesh = nullptr;
 
+  simulation::temperature_field = TemperatureField();
+
   data::energy_max = {INFTY, INFTY, INFTY, INFTY};
   data::energy_min = {0.0, 0.0, 0.0, 0.0};
   data::temperature_min = INFTY;
@@ -197,7 +204,12 @@ int openmc_finalize()
   free_memory();
 
 #ifdef OPENMC_LIBMESH_ENABLED
+#if defined(OPENMC_XDG_ENABLED) && defined(XDG_ENABLE_LIBMESH)
+  xdg::config::external_libmesh_init = nullptr;
+  xdg::config::external_libmesh_comm = nullptr;
+#endif
   settings::libmesh_init.reset();
+  settings::libmesh_comm = nullptr;
 #endif
 
   // Free all MPI types

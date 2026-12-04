@@ -1,6 +1,7 @@
 set(TEST_NAMES
   test_atomic_mass
   test_distribution
+  test_field
   test_file_utils
   test_tally
   test_interpolate
@@ -10,6 +11,7 @@ set(TEST_NAMES
   test_photon
   test_ray
   test_region
+  test_scattdata
   test_surface
   test_tensor
   test_geometry
@@ -27,3 +29,7 @@ foreach(test ${TEST_NAMES})
   # dependency is unavailable.
   set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 4)
 endforeach()
+
+if(OPENMC_USE_XDG)
+  target_compile_definitions(test_mesh PRIVATE OPENMC_XDG_ENABLED)
+endif()

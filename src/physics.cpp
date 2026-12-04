@@ -176,7 +176,15 @@ void collision(Particle& p)
     fatal_error("Unsupported particle PDG for collision sampling.");
   }
 
-  if (settings::weight_windows_on) {
+  // Kill particles below the energy cutoff before applying weight windows.
+  int type = p.type().transport_index();
+  if (type != C_NONE && p.E() < settings::energy_cutoff[type]) {
+    if (p.type().is_photon()) {
+      // Deposit the remaining photon energy locally.
+      p.E() = 0.0;
+    }
+    p.wgt() = 0.0;
+  } else if (settings::weight_windows_on) {
     auto [ww_found, ww] = search_weight_window(p);
     if (!ww_found && p.type() == ParticleType::neutron()) {
       // if the weight window is not valid, apply russian roulette for neutrons
@@ -186,12 +194,6 @@ void collision(Particle& p)
       // if collision checkpointing is on, apply weight window
       apply_weight_window(p, ww);
     }
-  }
-
-  // Kill particle if energy falls below cutoff
-  int type = p.type().transport_index();
-  if (type != C_NONE && p.E() < settings::energy_cutoff[type]) {
-    p.wgt() = 0.0;
   }
 
   // Display information about collision
@@ -583,13 +585,17 @@ void process_charged_secondary(
   Particle& p, Direction u, double E, ParticleType type)
 {
   int idx = type.transport_index();
-  if (idx == C_NONE || E < settings::energy_cutoff[idx])
+  if (idx == C_NONE)
     return;
 
-  if (settings::electron_treatment == ElectronTreatment::TTB) {
+  // Below the energy cutoff, the kinetic energy is deposited locally without
+  // producing bremsstrahlung
+  if (E >= settings::energy_cutoff[idx] &&
+      settings::electron_treatment == ElectronTreatment::TTB) {
     thick_target_bremsstrahlung(p, type, u, E);
   }
 
+  // A positron annihilates regardless of its kinetic energy
   if (type == ParticleType::positron()) {
     Direction photon_u = isotropic_direction(p.current_seed());
     p.create_secondary(

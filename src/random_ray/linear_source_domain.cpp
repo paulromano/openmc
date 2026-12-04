@@ -35,7 +35,7 @@ void LinearSourceDomain::batch_reset()
   }
 }
 
-void LinearSourceDomain::update_single_neutron_source(SourceRegionHandle& srh)
+void LinearSourceDomain::update_single_particle_source(SourceRegionHandle& srh)
 {
   // Reset all source regions to zero (important for void regions)
   for (int g = 0; g < negroups_; g++) {
@@ -80,7 +80,8 @@ void LinearSourceDomain::update_single_neutron_source(SourceRegionHandle& srh)
         // Compute source terms for flat and linear components of the flux
         scatter_flat += sigma_s * flux_flat;
         scatter_linear += sigma_s * flux_linear;
-        if (settings::create_fission_neutrons) {
+        if (data::mg.particle_type_.is_neutron() &&
+            settings::create_fission_neutrons) {
           fission_flat += nu_sigma_f * flux_flat * chi;
           fission_linear += nu_sigma_f * flux_linear * chi;
         }
@@ -306,7 +307,6 @@ double LinearSourceDomain::evaluate_flux_at_point(
 
   Position local_r = r - source_regions_.centroid(sr);
   MomentArray phi_linear = source_regions_.flux_moments_t(sr, g);
-  phi_linear *= 1.0 / (settings::n_batches - settings::n_inactive);
 
   MomentMatrix invM = source_regions_.mom_matrix(sr).inverse();
   MomentArray phi_solved = invM * phi_linear;

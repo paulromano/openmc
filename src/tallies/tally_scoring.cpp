@@ -1121,8 +1121,11 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
   // Get the pre-collision energy of the particle.
   auto E = p.E_last();
 
-  // Determine how much weight was absorbed due to survival biasing
-  double wgt_absorb = settings::survival_biasing
+  // Survival biasing only applies to neutron transport. In particular, do not
+  // access the neutron cross section cache while scoring a photon collision.
+  const bool neutron_survival_biasing =
+    settings::survival_biasing && p.type().is_neutron();
+  double wgt_absorb = neutron_survival_biasing
                         ? p.wgt_last() *
                             p.neutron_xs(p.event_nuclide()).absorption /
                             p.neutron_xs(p.event_nuclide()).total
@@ -1202,7 +1205,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
       if (!p.type().is_neutron() && !p.type().is_photon())
         continue;
 
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No absorption events actually occur if survival biasing is on --
         // just use weight absorbed in survival biasing
         score = wgt_absorb * flux;
@@ -1219,7 +1222,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_FISSION:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- use collision
         // estimator instead
         if (p.neutron_xs(p.event_nuclide()).total > 0) {
@@ -1243,7 +1246,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_NU_FISSION:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing || p.fission()) {
+      if (neutron_survival_biasing || p.fission()) {
         if (tally.energyout_filter_ != C_NONE) {
           // Fission has multiple outgoing neutrons so this helper function
           // is used to handle scoring the multiple filter bins.
@@ -1251,7 +1254,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
           continue;
         }
       }
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- use collision
         // estimator instead
         if (p.neutron_xs(p.event_nuclide()).total > 0) {
@@ -1276,7 +1279,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_PROMPT_NU_FISSION:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing || p.fission()) {
+      if (neutron_survival_biasing || p.fission()) {
         if (tally.energyout_filter_ != C_NONE) {
           // Fission has multiple outgoing neutrons so this helper function
           // is used to handle scoring the multiple filter bins.
@@ -1284,7 +1287,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
           continue;
         }
       }
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- need to
         // calculate fraction of absorptions that would have resulted in
         // prompt-nu-fission
@@ -1315,7 +1318,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_DELAYED_NU_FISSION:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing || p.fission()) {
+      if (neutron_survival_biasing || p.fission()) {
         if (tally.energyout_filter_ != C_NONE) {
           // Fission has multiple outgoing neutrons so this helper function
           // is used to handle scoring the multiple filter bins.
@@ -1323,7 +1326,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
           continue;
         }
       }
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- need to
         // calculate fraction of absorptions that would have resulted in
         // delayed-nu-fission
@@ -1392,7 +1395,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
     case SCORE_DECAY_RATE:
       if (p.macro_xs().fission == 0)
         continue;
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- need to
         // calculate fraction of absorptions that would have resulted in
         // delayed-nu-fission
@@ -1484,7 +1487,7 @@ void score_general_ce_analog(Particle& p, int i_tally, int start_index,
       score = 0.;
       // Kappa-fission values are determined from the Q-value listed for the
       // fission cross section.
-      if (settings::survival_biasing) {
+      if (neutron_survival_biasing) {
         // No fission events occur if survival biasing is on -- need to
         // calculate fraction of absorptions that would have resulted in
         // fission scaled by the Q-value
@@ -1741,61 +1744,52 @@ void score_general_mg(Particle& p, int i_tally, int start_index,
       break;
 
     case SCORE_SCATTER:
+    case SCORE_NU_SCATTER: {
+      bool production = score_bin == SCORE_NU_SCATTER;
+      auto xs_type = production ? MgxsType::NU_SCATTER : MgxsType::SCATTER;
       if (tally.estimator_ == TallyEstimator::ANALOG) {
-        // Skip any event where the particle didn't scatter
         if (p.event() != TallyEvent::SCATTER)
           continue;
-        // Since only scattering events make it here, again we can use the
-        // weight entering the collision as the estimator for the reaction rate
-        score = (p.wgt_last() - wgt_absorb) * flux;
-        if (i_nuclide >= 0) {
-          score *= atom_density *
-                   nuc_xs.get_xs(MgxsType::SCATTER_FMU, p.g_last(), &p.g(),
-                     &p.mu(), nullptr, nuc_t, nuc_a) /
-                   macro_xs.get_xs(MgxsType::SCATTER_FMU, p.g_last(), &p.g(),
-                     &p.mu(), nullptr, macro_t, macro_a);
-        }
-      } else {
-        if (i_nuclide >= 0) {
-          score = atom_density * flux *
-                  nuc_xs.get_xs(MgxsType::SCATTER, p_g, nullptr, &p.mu(),
-                    nullptr, nuc_t, nuc_a);
-        } else {
-          score = flux * macro_xs.get_xs(MgxsType::SCATTER, p_g, nullptr,
-                           &p.mu(), nullptr, macro_t, macro_a);
-        }
-      }
-      break;
 
-    case SCORE_NU_SCATTER:
-      if (tally.estimator_ == TallyEstimator::ANALOG) {
-        // Skip any event where the particle didn't scatter
-        if (p.event() != TallyEvent::SCATTER)
+        int gin = p.g_last();
+        int a = p.mg_xs_cache().a;
+        double scatt = macro_xs.get_xs(MgxsType::SCATTER, gin, macro_t, a);
+        if (scatt <= 0.0)
           continue;
-        // For scattering production, we need to use the pre-collision weight
-        // times the multiplicity as the estimate for the number of neutrons
-        // exiting a reaction with neutrons in the exit channel
-        score = (p.wgt_last() - wgt_absorb) * flux;
-        // Since we transport based on material data, the angle selected
-        // was not selected from the f(mu) for the nuclide.  Therefore
-        // adjust the score by the actual probability for that nuclide.
+
+        // Scattering samples the outgoing group from the production matrix.
+        // Apply the same incoming-group weight multiplier as scatter().
+        double nu_scatt =
+          macro_xs.get_xs(MgxsType::NU_SCATTER, gin, macro_t, a);
+        score = (p.wgt_last() - wgt_absorb) * flux * (nu_scatt / scatt);
         if (i_nuclide >= 0) {
-          score *= atom_density *
-                   nuc_xs.get_xs(MgxsType::NU_SCATTER_FMU, p.g_last(), &p.g(),
-                     &p.mu(), nullptr, nuc_t, nuc_a) /
-                   macro_xs.get_xs(MgxsType::NU_SCATTER_FMU, p.g_last(), &p.g(),
-                     &p.mu(), nullptr, macro_t, macro_a);
+          // Reweight the sampled group and angle to the nuclide cross section.
+          auto xs_fmu =
+            production ? MgxsType::NU_SCATTER_FMU : MgxsType::SCATTER_FMU;
+          double sampled_xs = macro_xs.get_xs(MgxsType::NU_SCATTER_FMU, gin,
+            &p.g(), &p.mu(), nullptr, macro_t, a);
+          if (sampled_xs <= 0.0)
+            continue;
+          double nuclide_xs = nuc_xs.get_xs(xs_fmu, gin, &p.g(), &p.mu(),
+            nullptr, nuc_t, nuc_xs.get_angle_index(p.u_last()));
+          score *= atom_density * nuclide_xs / sampled_xs;
+        } else if (!production) {
+          // Undo the multiplicity of the sampled transfer for scatter scores.
+          double sampled_xs = macro_xs.get_xs(
+            MgxsType::NU_SCATTER, gin, &p.g(), nullptr, nullptr, macro_t, a);
+          if (sampled_xs <= 0.0)
+            continue;
+          double transfer_xs = macro_xs.get_xs(
+            MgxsType::SCATTER, gin, &p.g(), nullptr, nullptr, macro_t, a);
+          score *= transfer_xs / sampled_xs;
         }
+      } else if (i_nuclide >= 0) {
+        score = atom_density * flux * nuc_xs.get_xs(xs_type, p_g, nuc_t, nuc_a);
       } else {
-        if (i_nuclide >= 0) {
-          score = atom_density * flux *
-                  nuc_xs.get_xs(MgxsType::NU_SCATTER, p_g, nuc_t, nuc_a);
-        } else {
-          score =
-            flux * macro_xs.get_xs(MgxsType::NU_SCATTER, p_g, macro_t, macro_a);
-        }
+        score = flux * macro_xs.get_xs(xs_type, p_g, macro_t, macro_a);
       }
       break;
+    }
 
     case SCORE_ABSORPTION:
       if (tally.estimator_ == TallyEstimator::ANALOG) {
