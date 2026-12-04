@@ -370,6 +370,8 @@ single photon, the construction is the exact two-body solution; for several
 photons, the result depends on the assumed independence, because the sampled
 photons lack the correlations of a physical de-excitation cascade.
 
+.. _methods_recoil_absorption:
+
 Absorption reactions
 --------------------
 
@@ -630,6 +632,8 @@ resulting spectra therefore describe particle production. Binning by nuclear
 identity and kinetic energy gives species-resolved PKA spectra, and combining
 these bins with filters on the reaction channel and on cell, material, or mesh
 separates the contributions by reaction and region.
+
+.. _methods_recoil_limitations:
 
 -----------
 Limitations

@@ -973,13 +973,32 @@ Recoil Production
 
 Setting :attr:`Settings.recoil_production` makes supported continuous-energy
 neutron reactions create the recoiling residual nucleus (the primary knock-on
-atom) and any light ions the reaction emits as secondary particles. They are
-added to the secondary bank so that a :class:`openmc.ParticleProductionFilter`
-can score them; they are not transported.
-
-.. code-block:: python
+atom, or PKA) and any light ions the reaction emits as secondary particles.
+These particles are not transported; they exist only to be scored by a
+:class:`~openmc.ParticleProductionFilter`::
 
     settings.recoil_production = True
+
+Two options in :attr:`Settings.recoil` control the light ions::
+
+    settings.recoil = {
+        'light_ion_model': 'statistical',   # or 'none'
+        'emitted_ions': True,
+    }
+
+``light_ion_model`` selects how OpenMC treats the protons, deuterons, tritons,
+helium-3 nuclei, and alpha particles that the nuclear data do not describe. The
+default, ``'statistical'``, samples them from a model distribution; ``'none'``
+omits them. ``emitted_ions`` controls whether the light ions are banked
+alongside the residual nucleus. A PKA or damage-energy tally needs only the
+residual, whereas a helium- or hydrogen-production tally also needs the ions.
+
+To score production, combine a :class:`~openmc.ParticleProductionFilter` with
+the ``'events'`` score, which counts each secondary particle with its own
+weight. Adding a :class:`~openmc.ReactionFilter` resolves the spectra by
+reaction channel:
+
+.. code-block:: python
 
     tally = openmc.Tally()
     tally.filters = [
@@ -989,81 +1008,23 @@ can score them; they are not transported.
     ]
     tally.scores = ['events']
 
-The ``'events'`` score is required: the production filter applies the *secondary
-particle's* weight rather than the colliding particle's. Combining it with a
-:class:`openmc.ReactionFilter` gives reaction-resolved PKA spectra.
+Cell, material, and mesh filters can be added to resolve production by region.
 
-.. important::
+.. note::
 
     Enabling recoil production changes the MT that a
-    :class:`openmc.ReactionFilter` sees for analog absorption events. With
-    ``settings.recoil_production = True`` and ``settings.survival_biasing =
-    False``, OpenMC samples which absorption reaction occurred, e.g.,
-    (n,gamma), (n,p), (n,alpha), or a fission MT, and tags the event with that
-    MT. With recoil production disabled, OpenMC does not sample the absorption
-    channel. An analog absorption event is then tagged as MT=101
-    (disappearance) or, if the collision banked fission sites, with the
-    sampled fission MT. A filter bin for MT=102 or any other specific
-    nonfission absorption MT therefore receives no absorption events unless
-    recoil production is enabled. With survival biasing, absorption is
-    implicit and the filter sees the MT of the scattering reaction that
-    follows, whether or not recoil production is enabled. Reaction-resolved
-    absorption PKA tallies therefore require analog absorption.
+    :class:`~openmc.ReactionFilter` reports for analog absorption events:
+    OpenMC tags each event with the sampled absorption reaction, such as
+    (n,\ :math:`\gamma`) or (n,p), rather than MT=101. With survival biasing,
+    the filter reports the subsequent scattering MT, so
+    reaction-resolved absorption tallies require
+    ``settings.survival_biasing = False``. See
+    :ref:`methods_recoil_absorption`.
 
-Bound thermal scattering described by :math:`S(\alpha,\beta)` data or by
-NCrystal, fission fragments, and multigroup transport are outside the current
-recoil-production scope and do not create recoil secondary particles. Enabling
-recoil production in multigroup mode, including random ray, produces a warning
-and has no effect.
-
-For metastable targets, evaluated reaction Q values already include the target
-excitation and are used directly. When the evaluated mass-difference Q is
-unavailable, OpenMC calculates it from ground-state masses and adds the target
-excitation stored in the nuclear-data HDF5 file. The maximum energy that sets
-the shape of the light-ion spectrum also includes this excitation. If the
-excitation attribute is absent, OpenMC assumes zero excitation in those
-mass-based calculations.
-
-The HDF5 reaction data also specify whether an excited residual breaks up into
-nuclear particles. OpenMC supports discrete and continuum neutron inelastic
-scattering followed by two-body residual breakup with alpha, proton, deuteron,
-triton, or helion emission (LR=22, 28, 32, 33, or 34). This treatment requires
-a single processed neutron product and assumes ground-state daughters with
-isotropic breakup directions in their rest frame. Other specified
-particle-breakup modes produce an initialization warning and no recoil
-secondary particles. Residual breakup also requires the default
-``'statistical'`` light-ion model; with ``'none'``, these reactions create no
-recoil secondary particles. If the breakup information is absent, OpenMC treats
-the residual as intact. See :ref:`methods_recoil` for the energy accounting and
-breakup model.
-
-Two options control the model:
-
-.. code-block:: python
-
-    settings.recoil = {
-        'light_ion_model': 'statistical',   # or 'none'
-        'emitted_ions': True,
-    }
-
-``light_ion_model`` decides how to treat protons, deuterons, tritons, helium-3
-nuclei, and alphas, which ACE-derived libraries do not describe. The default
-``'statistical'`` models them with an evaporation spectrum and a Coulomb
-barrier, constrained by the energy and momentum available in the event;
-``'none'`` ignores them, so the residual of a charged-particle channel recoils
-against the neutrons alone. ``emitted_ions`` decides whether those ions are
-banked alongside the heavy residual; a PKA or damage-energy tally needs only
-the residual, while a helium- or hydrogen-production tally needs the ions.
-
-Some sampled events cannot be completed within their energy budget. These
-events create no recoil secondary particles, so production tallies count
-slightly fewer residuals than the corresponding reaction rate. In the
-measurements described in :ref:`methods_recoil`, this occurred only for
-reactions that emit several neutrons. For (n,2n) on medium-mass nuclides at
-14 MeV, the loss was 0.1–2% of events.
-
-See :ref:`methods_recoil` for further details on the underlying models and
-limitations.
+Recoil production applies only to continuous-energy transport; in multigroup
+mode, including random ray, the setting is ignored with a warning. See
+:ref:`methods_recoil` for the physics models and
+:ref:`methods_recoil_limitations` for the full list of limitations.
 
 -----------------------
 Restarting a Simulation
