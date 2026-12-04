@@ -75,10 +75,8 @@ constexpr NuclearNumbers operator-(NuclearNumbers lhs, NuclearNumbers rhs)
 //! \name Kinematic contract
 //!
 //! Every energy budget, endpoint and excitation in this file comes from these
-//! shared expressions, so that the transport kernel and fitting implementation
-//! cannot disagree about what "the energy available to this channel" means.
-//! The Python half is \c recoil.kinematics in the analysis repository and both
-//! are checked against \c tests/data/kinematics_fixture.json.
+//! shared expressions, so that all reaction families agree about what "the
+//! energy available to this channel" means.
 //!
 //! Masses are **nuclear**, obtained from the atomic mass as
 //! \f$M_\text{nuc}(Z,A) = M_\text{atom}(Z,A) - Z m_e\f$ with the five light
@@ -211,14 +209,14 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
 
 //! Recoil products following a disappearance (absorption) reaction
 //!
-//! \param[in,out] p         Colliding neutron
-//! \param[in] i_nuclide     Index of the target nuclide
-//! \param[in] weight        Weight to assign to the recoil products
-//! \param[in] E_in          Incident neutron energy in [eV]
-//! \param[in] u_in          Incident neutron direction
-//! \param[in] rx            Reaction that was sampled
-void from_absorption(Particle& p, int i_nuclide, double weight, double E_in,
-  Direction u_in, const Reaction& rx);
+//! \param[in,out] p    Colliding neutron
+//! \param[in] nuc      Target nuclide
+//! \param[in] rx       Reaction that was sampled
+//! \param[in] weight   Weight to assign to the recoil products
+//! \param[in] E_in     Incident neutron energy in [eV]
+//! \param[in] u_in     Incident neutron direction
+void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
+  double weight, double E_in, Direction u_in);
 
 //! Initialize the data needed to produce recoil products for one reaction
 //!
@@ -271,9 +269,9 @@ double sample_light_ion_energy(double E_max, double E_limit,
 //! \param[in] E_in     Incident neutron energy in [eV]
 //! \param[in] E_cm     Emitted particle center-of-mass energy in [eV]
 //! \param[in] emitted  Charge and mass number of the emitted particle
-//! \param[in] Z_t,A_t  Charge and mass number of the target
+//! \param[in] target   Charge and mass number of the target
 double kalbach_slope(
-  double E_in, double E_cm, NuclearNumbers emitted, int Z_t, int A_t);
+  double E_in, double E_cm, NuclearNumbers emitted, NuclearNumbers target);
 
 //! Sample \f$f(\mu) \propto \cosh(a\mu) + r\sinh(a\mu)\f$ by exact inversion
 //!

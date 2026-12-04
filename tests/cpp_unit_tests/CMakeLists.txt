@@ -27,7 +27,3 @@ foreach(test ${TEST_NAMES})
   # dependency is unavailable.
   set_tests_properties(${test} PROPERTIES SKIP_RETURN_CODE 4)
 endforeach()
-
-# Stage the checked-in fixture in test_recoil's CTest working directory.
-configure_file(data/kinematics_fixture.txt
-  "${CMAKE_CURRENT_BINARY_DIR}/kinematics_fixture.txt" COPYONLY)

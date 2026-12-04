@@ -533,10 +533,13 @@ the residual system.
 Reconstruction fails when the transported neutron is already incompatible with
 the energy budget or when no acceptable auxiliary sample is found. In that
 case, neutron transport is unchanged and no residual secondary particle is
-created. OpenMC never creates a residual whose nuclide identity assumes an
-emitted neutron that was omitted from its momentum balance. Because the
-evaluated data do not describe correlations among the emitted neutrons, the
-reconstructed recoil distribution is approximate.
+created, because OpenMC never creates a residual whose nuclide identity assumes
+an emitted neutron that was omitted from its momentum balance. Residual
+production is therefore slightly lower than the reaction rate. For (n,2n) on
+medium-mass nuclides at 14--20 MeV, 0.1--2% of events create no residual,
+almost always because the transported neutron alone exhausts the energy budget.
+Because the evaluated data do not describe correlations among the emitted
+neutrons, the reconstructed recoil distribution is approximate.
 
 Radiative capture
 -----------------
@@ -565,6 +568,15 @@ state. A multiphoton recoil spectrum remains model dependent because the
 processed data do not supply the correlations between photons in a physical
 de-excitation cascade. Energy and momentum conservation alone do not recover
 those correlations or establish a sequence of nuclear transitions.
+
+Which absorption reaction occurred is not otherwise needed for neutron
+transport. OpenMC samples it, consuming one random number, only when recoil
+production is enabled. With analog absorption, the sampled MT is also assigned
+to the event, so a :class:`ReactionFilter` resolves (n,gamma), (n,p),
+(n,alpha), and fission absorptions. With recoil production disabled, analog
+absorption events keep the generic MT=101, or the sampled fission MT when the
+collision banked fission sites. Enabling recoil production therefore changes
+what a reaction filter reports for absorption events.
 
 With survival biasing, OpenMC creates the implicit nonfission absorption
 secondary with the corresponding absorbed weight and then continues the
@@ -1045,7 +1057,8 @@ Limitations
   independently sampled marginal distributions rather than a correlated joint
   distribution.
 - An event whose required exit channel cannot be completed creates no recoil
-  secondary particle.
+  secondary particle. In the calculations above, this affected only
+  multi-neutron reactions, for which 0.1-2% of (n,2n) events were lost.
 - The light-ion surrogate omits optical-model transmission coefficients,
   explicit level densities, channel competition, direct-reaction amplitudes,
   and evaluated sequential decay.
@@ -1059,6 +1072,7 @@ Limitations
   correction is approximately :math:`E_{\mathrm{in}}/(2m_nc^2)`, below
   one percent at 14 MeV.
 - Only continuous-energy transport produces recoil secondary particles.
+  Multigroup mode, including random ray, ignores the setting with a warning.
 
 ----------
 References

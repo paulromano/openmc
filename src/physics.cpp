@@ -806,8 +806,8 @@ void absorption(Particle& p, int i_nuclide)
       double wgt_nonfission =
         p.wgt() * sample.nonfission_xs / p.neutron_xs(i_nuclide).total;
       if (sample.rx && wgt_nonfission > 0.0) {
-        recoil::from_absorption(
-          p, i_nuclide, wgt_nonfission, E_in, u_in, *sample.rx);
+        recoil::from_absorption(p, *data::nuclides[i_nuclide], *sample.rx,
+          wgt_nonfission, E_in, u_in);
       }
     }
 
@@ -835,7 +835,7 @@ void absorption(Particle& p, int i_nuclide)
         sampled_reaction = sample.rx != nullptr;
         if (sample.rx && !sample.fission) {
           recoil::from_absorption(
-            p, i_nuclide, p.wgt(), E_in, u_in, *sample.rx);
+            p, *data::nuclides[i_nuclide], *sample.rx, p.wgt(), E_in, u_in);
         }
       }
 

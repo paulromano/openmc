@@ -739,6 +739,11 @@ void read_settings_xml(pugi::xml_node root)
   // Recoil production
   if (check_for_node(root, "recoil_production")) {
     recoil_production = get_node_value_bool(root, "recoil_production");
+    if (recoil_production && !run_CE) {
+      warning("Recoil production is only supported in continuous-energy mode "
+              "and will be ignored.");
+      recoil_production = false;
+    }
   }
   if (check_for_node(root, "recoil")) {
     xml_node node_recoil = root.child("recoil");

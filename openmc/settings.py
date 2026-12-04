@@ -272,7 +272,9 @@ class Settings:
             models them with an evaporation spectrum and a Coulomb barrier
             constrained by the event's energy and momentum budget;
             ``'none'`` ignores them, so the residual of a charged-particle
-            channel recoils against the incident neutron alone.
+            channel recoils against the neutrons alone, and reactions whose
+            residual breaks up into two nuclei create no recoil secondary
+            particles.
         :emitted_ions:
             Whether to also add the emitted light ions to the secondary bank
             (bool, default ``True``). Turning this off keeps only the heavy

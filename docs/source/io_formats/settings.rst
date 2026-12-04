@@ -699,7 +699,11 @@ reactions will produce the recoiling residual nucleus and, optionally, the light
 ions emitted by the reaction as secondary particles. Recoil and light-ion
 production can be scored by :ref:`particle production filters <filter>`; they are
 not transported. Bound :math:`S(\alpha,\beta)` and NCrystal scattering, fission
-fragments, and multigroup transport are currently not handled.
+fragments, and multigroup transport are currently not handled; in multigroup
+mode the setting produces a warning and has no effect. With analog absorption,
+enabling recoil production also tags each absorption event with the sampled
+absorption MT rather than MT=101, which changes what reaction filters report;
+see :ref:`usersguide_recoil`.
 
   *Default*: false
 
@@ -717,7 +721,9 @@ The ``<recoil>`` element contains recoil-modeling options used when
     "statistical" option emits them sequentially with an evaporation spectrum
     and a Coulomb barrier, constrained by the energy and momentum available in
     the event. The "none" option ignores them, so the residual of a
-    charged-particle channel recoils against the incident neutron alone.
+    charged-particle channel recoils against the neutrons alone, and reactions
+    whose residual breaks up into two nuclei create no recoil secondary
+    particles.
 
     *Default*: "statistical"
 

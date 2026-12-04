@@ -191,8 +191,6 @@ double kalbach_separation_energy(
          1.211 * (Z_c * Z_c / A_c - Z_a * Z_a / A_a) - binding_energy;
 }
 
-//! Kalbach angular-distribution slope parameter
-
 //==============================================================================
 // Emission bookkeeping for one collision
 //==============================================================================
@@ -246,8 +244,8 @@ constexpr double Q_LEVEL_TOLERANCE = 0.25e6;
 //==============================================================================
 // Kinematic contract
 //
-// Shared expressions, documented in recoil.h, mirrored by recoil.kinematics in
-// the analysis repository and checked against a shared fixture.
+// Shared expressions for energy budgets, endpoints, and excitations; see
+// recoil.h.
 //==============================================================================
 
 double nuclear_mass_ev(NuclearNumbers za)
@@ -414,10 +412,12 @@ void initialize_reaction(const Nuclide& nuc, Reaction& rx)
     // release.
     double minimum = rx.q_mass_difference_ - rx.q_reaction_;
     if (minimum < 0.0) {
-      warning(
-        fmt::format("Negative continuum residual excitation for {} MT={}; "
-                    "using zero minimum excitation.",
-          nuc.name_, rx.mt_));
+      if (mpi::master) {
+        warning(
+          fmt::format("Negative continuum residual excitation for {} MT={}; "
+                      "using zero minimum excitation.",
+            nuc.name_, rx.mt_));
+      }
     } else {
       rx.recoil_.minimum_excitation = minimum;
     }
@@ -472,9 +472,8 @@ double shape_endpoint(double E_in, NuclearNumbers target, NuclearNumbers ion,
 //==============================================================================
 
 double kalbach_slope(
-  double E_in, double E_cm, NuclearNumbers emitted, int Z_t, int A_t)
+  double E_in, double E_cm, NuclearNumbers emitted, NuclearNumbers target)
 {
-  NuclearNumbers target {Z_t, A_t};
   NuclearNumbers compound {target.Z, target.A + 1};
   NuclearNumbers recoil = compound - emitted;
   if (!recoil.is_valid())
@@ -749,7 +748,7 @@ bool emit_light_ions(Particle& p, const Nuclide& nuc, const Reaction& rx,
     } else {
       AngularParams ang {};
       double slope =
-        ang.slope_scale * kalbach_slope(E_in, E_cm, b, nuc.Z_, nuc.A_);
+        ang.slope_scale * kalbach_slope(E_in, E_cm, b, {nuc.Z_, nuc.A_});
       double r = kalbach_precompound_fraction(E_cm, E_max_shape, E_in, d, ang);
       mu = sample_kalbach_mu(slope, r, seed);
     }
@@ -964,9 +963,11 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
     return;
   }
 
-  // Additional neutrons of a multiplicity > 1 channel. OpenMC transports only
-  // one sampled neutron, so the others are sampled independently from the same
-  // evaluated distribution for recoil kinematics only.
+  // Additional neutrons of a multiplicity > 1 channel. For an integer yield,
+  // inelastic_scatter() banks identical copies of the one sampled neutron,
+  // which do not form a physical final state. For recoil kinematics only, the
+  // other neutrons are sampled independently from the same evaluated
+  // distribution.
   int n_extra = 0;
   if (emitted.neutron > 1) {
     n_extra = emitted.neutron - 1;
@@ -1039,13 +1040,12 @@ void from_inelastic(Particle& p, const Nuclide& nuc, const Reaction& rx,
     !evaluated_neutron_only);
 }
 
-void from_absorption(Particle& p, int i_nuclide, double weight, double E_in,
-  Direction u_in, const Reaction& rx)
+void from_absorption(Particle& p, const Nuclide& nuc, const Reaction& rx,
+  double weight, double E_in, Direction u_in)
 {
   if (weight <= 0.0 || !rx.recoil_.supported)
     return;
 
-  const auto& nuc {data::nuclides[i_nuclide]};
   const auto& emitted = rx.recoil_.emitted;
   double q = rx.recoil_.q_value;
   ParticleType recoil = rx.recoil_.residual;
@@ -1054,7 +1054,7 @@ void from_absorption(Particle& p, int i_nuclide, double weight, double E_in,
 
   EmissionState state;
   state.momentum = neutron_momentum(E_in, u_in);
-  state.za = {nuc->Z_, nuc->A_ + 1};
+  state.za = {nuc.Z_, nuc.A_ + 1};
 
   bool include_ions = ions.size > 0 && settings::recoil.light_ion_model ==
                                          RecoilLightIonModel::statistical;
@@ -1078,7 +1078,7 @@ void from_absorption(Particle& p, int i_nuclide, double weight, double E_in,
     return;
   }
 
-  finish_event(p, *nuc, rx, weight, E_in, u_in, ions, state, recoil, budget,
+  finish_event(p, nuc, rx, weight, E_in, u_in, ions, state, recoil, budget,
     include_ions || ions.size == 0);
 }
 
